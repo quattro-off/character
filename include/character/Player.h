@@ -32,6 +32,7 @@ namespace character
     struct PlayerConfig
     {
         CameraConfig    camera;
+        double          floor_height = 0.0;           // м, высота пола (y): персонаж встаёт на неё до первого шага камеры
 
         double          look_sensitivity = 0.0025;    // рад на пиксель движения мыши с зажатой кнопкой поворота
         double          zoom_step = 0.5;              // м на щелчок колеса (колесо от себя - камера ближе)
@@ -94,12 +95,13 @@ namespace character
         ViewMode                view() const;
         bool                    free_camera() const;
 
-        // Высота пола (y): персонаж встаёт на неё, update держит ноги на этом уровне.
+        // Высота пола (y): персонаж сразу встаёт на неё (глаза скачком), update держит ноги на этом
+        // уровне. Высоту, известную до создания игрока, задавайте в PlayerConfig - тогда скачка нет.
         void                    set_floor_height(double _height);
 
     private:
 
-        explicit Player(CameraRig&& _rig);
+        explicit Player(const PlayerConfig& _config, CameraRig&& _rig);
 
         PlayerConfig    config_;
         Character       character_;

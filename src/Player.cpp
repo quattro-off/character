@@ -4,16 +4,19 @@
 namespace character
 {
 
-Player::Player(CameraRig&& _rig)
-    : rig_(std::move(_rig))
+Player::Player(const PlayerConfig& _config, CameraRig&& _rig)
+    : config_(_config)
+    , rig_(std::move(_rig))
 {
-    // Выход первого кадра нужен до цикла: персонаж ходит относительно камеры.
-    update(PlayerInput{});
+    // Персонаж стоит в начале координат на высоте пола - до первого шага камеры: иначе камера
+    // догоняла бы голову, поднявшуюся на пол, и её успевал бы подтянуть пол.
+
+    character_.floor_height = _config.floor_height;
+    character_.position = osg::Vec3d(0.0, _config.floor_height, 0.0);
 }
 
 std::expected<Player, ConfigError>  Player::create(const PlayerConfig& _config)
 {
-    // В прицеле первого вида камера уходит от глаз к прицелу ружья (ТЗ, Ф-5).
     CameraConfig camera = _config.camera;
     camera.eye_offset_aim = WeaponModel().sight_offset();
 
@@ -21,11 +24,13 @@ std::expected<Player, ConfigError>  Player::create(const PlayerConfig& _config)
     if (!created)
         return std::unexpected(created.error());
 
-    Player player(std::move(*created));
-    player.config_ = _config;
-    player.config_.camera = camera;     // как у рига: с прицелом ружья
+    Player player(_config, std::move(*created));
+
+    // Выход первого кадра нужен до цикла: персонаж ходит относительно камеры.
+    player.update(PlayerInput{});
     return player;
 }
+
 
 PlayerOutput  Player::update(const PlayerInput& _input)
 {
@@ -159,6 +164,7 @@ bool  Player::free_camera() const
 void  Player::set_floor_height(double _height)
 {
     character_.floor_height = _height;
+    character_.position[1] = _height;
 }
 
 }   // namespace character

@@ -3,6 +3,7 @@
 
 #include "character/Player.h"
 #include "character/ModelParts.h"
+#include "Collision.h"
 
 #include "testUtils.h"
 
@@ -72,6 +73,30 @@ TEST(Player, StartsInThirdPerson)
                               - osg::Vec3d(CameraConfig{}.arm_length, 0.0, 0.0);
     EXPECT_PRED_FORMAT3(test::VecNear, output.pose.getTrans(), expected, 1e-9);
     EXPECT_FALSE(output.hide_body);
+}
+
+// Высота пола из конфигурации: персонаж стоит на ней до первого шага камеры, камера - на длине
+// руки за ним, пол её не подтягивает.
+TEST(Player, FloorHeightIsSetBeforeFirstFrame)
+{
+    PlayerConfig config;
+    config.floor_height = 2.5;
+    Player player = makePlayer(config);
+
+    EXPECT_PRED_FORMAT3(test::VecNear, player.character().position, osg::Vec3d(0.0, 2.5, 0.0), 1e-12);
+    EXPECT_NEAR(player.output().pose.getTrans()[1], 2.5 + Character::eye_height + CameraConfig{}.shoulder[1], 1e-9);
+
+    // Первый кадр с проверкой препятствий: пол на высоте 2,5 м не мешает камере за персонажем.
+    PlayerInput input;
+    input.cast = [](const osg::Vec3d& _from, const osg::Vec3d& _to, double _radius)
+        { return floor_contact(_from, _to, _radius, 20.0, 2.5); };
+    const PlayerOutput output = player.update(input);
+    EXPECT_DOUBLE_EQ(output.pose.getTrans()[0], -CameraConfig{}.arm_length);
+    EXPECT_FALSE(output.hide_body);
+
+    // Смена высоты пола в ходе игры: персонаж встаёт на неё сразу.
+    player.set_floor_height(-4.0);
+    EXPECT_DOUBLE_EQ(player.character().position[1], -4.0);
 }
 
 // WASD двигает персонажа относительно камеры: W - от неё, D - вправо. Скорость шага не зависит
