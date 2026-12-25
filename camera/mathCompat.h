@@ -39,6 +39,13 @@
 namespace osg
 {
 
+// The part shared with the host project's own mathCompat.h (3dScene: source/mathCompat.h,
+// core/mathCompat.h). Identical definitions of the same inline function may not meet in one
+// translation unit, so the shared functions are written once per translation unit: whichever
+// of the two headers comes first defines them.
+#ifndef CHARACTER_MATHCOMPAT_CORE
+#define CHARACTER_MATHCOMPAT_CORE
+
 /* All vector components are finite (NaN and infinity are rejected). */
 inline bool isFinite(const Vec3d& v)
 {
@@ -311,6 +318,14 @@ inline void eulerFromQuat(const Quatd& q, double& yaw, double& pitch, double& ro
     roll  = angles.z;
 }
 
+/* Vector output to a stream. */
+inline std::ostream& operator<<(std::ostream& os, const Vec3d& v)
+{
+    return os << "(" << v.x << ", " << v.y << ", " << v.z << ")";
+}
+
+#endif   // CHARACTER_MATHCOMPAT_CORE
+
 /* The pose from a position (m) and Euler angles (degrees): yaw, then pitch, then roll. The first
  * row of the matrix is the "forward" axis: (cos(pitch)*cos(yaw), sin(pitch), cos(pitch)*sin(yaw));
  * positive yaw turns right, pitch lifts the nose up, roll banks right. Computed
@@ -400,11 +415,5 @@ inline Vec3d eulerDegFromMatrixPrev(const Matrixd& pose, const Vec3d& _previous)
     return angles;
 }
 
-
-/* Vector output to a stream. */
-inline std::ostream& operator<<(std::ostream& os, const Vec3d& v)
-{
-    return os << "(" << v.x << ", " << v.y << ", " << v.z << ")";
-}
 
 } // namespace osg
