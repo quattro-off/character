@@ -10,7 +10,7 @@
 #include <osg/Matrixd>
 #include <osg/Vec3d>
 
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 namespace character
 {

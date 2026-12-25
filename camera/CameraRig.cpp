@@ -1,6 +1,6 @@
 #include "StdAfx.h"
 #include "CameraRig.h"
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 namespace character
 {

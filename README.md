@@ -1,14 +1,15 @@
 # character
 
 Персонаж от третьего лица с камерой: библиотека C++23 без графической библиотеки и без ввода.
-Подключается сабмодулом: проект-хозяин предоставляет `osgMath` (цель CMake) и сам читает клавиатуру
+Подключается сабмодулом: проект-хозяин предоставляет `osgMath` (цель CMake; в нём должен быть заголовок
+`<osg/mathCompat.h>` — дополнения к osgMath, единый для проектов) и сам читает клавиатуру
 и мышь, рисует модель своим рендерером.
 
 ## Что внутри
 
 | Слой | Файлы | Зависит от |
 |---|---|---|
-| Решатель камеры | `camera/` — `CameraRig`, `ScalarTransition`, `CameraAngles`, `Collision`, `mathCompat.h` | osgMath |
+| Решатель камеры | `camera/` — `CameraRig`, `ScalarTransition`, `CameraAngles`, `Collision` | osgMath, включая `<osg/mathCompat.h>` |
 | Персонаж и оружие | `include/character/Character.h`, `WeaponModel.h`, `Frame.h`; `src/` | решатель (только `mathCompat.h`) |
 | Модель как данные | `include/character/ModelParts.h` | — |
 | Фасад | `include/character/Player.h` | всё выше |
@@ -63,7 +64,8 @@ ctest --test-dir build -C Debug --output-on-failure
 
 ## Требования к файлам решателя камеры
 
-Ко всем файлам `camera/` (`CameraSolver`):
+Ко всем файлам `camera/` (`CameraSolver`), а также к `osg/mathCompat.h` в `osgMath`
+(английский и ASCII):
 
 1. Все комментарии на английском.
 2. Содержимое файла — только ASCII 0x00–0x7F (комментарии, строки, идентификаторы, пробелы).

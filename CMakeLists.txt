@@ -40,7 +40,8 @@ add_library(character_core STATIC
 
 target_compile_features(character_core PUBLIC cxx_std_23)
 
-# camera/ - заголовки решателя (CameraRig.h, Collision.h, mathCompat.h) и StdAfx.h.
+# camera/ - заголовки решателя (CameraRig.h, Collision.h) и StdAfx.h. Дополнения к математике -
+# <osg/mathCompat.h> из osgMath проекта-хозяина.
 target_include_directories(character_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/camera"

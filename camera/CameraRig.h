@@ -11,7 +11,7 @@
 #include <osg/Matrixd>
 #include <osg/Vec3d>
 
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 #include "CameraAngles.h"
 #include "ScalarTransition.h"
 

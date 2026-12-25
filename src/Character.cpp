@@ -6,7 +6,7 @@
 #include <numbers>
 
 #include "character/Frame.h"
-#include "mathCompat.h"
+#include <osg/mathCompat.h>
 
 namespace character
 {

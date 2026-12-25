@@ -53,7 +53,6 @@ TEST(SourceEncoding, CameraSolverIsAscii)
         "CameraRig.h",        "CameraRig.cpp",
         "Collision.h",        "Collision.cpp",
         "ScalarTransition.h", "ScalarTransition.cpp",
-        "mathCompat.h",
     };
 
     int scanned = 0;
