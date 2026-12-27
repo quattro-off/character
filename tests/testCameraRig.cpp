@@ -1083,7 +1083,7 @@ TEST(Following, SpringTurnsOnImmediatelyAtFirstPersonExit)
 {
     const CameraConfig config;
     const double step = 1.0 / 60.0;
-    const double omega = 1.6783469900166605 / config.follow_position_halflife;
+    //const double omega = 1.6783469900166605 / config.follow_position_halflife;
     
     // Персонаж движется, чтобы пружина имела ненулевое состояние.
     const auto head_at = [step](int _frame)

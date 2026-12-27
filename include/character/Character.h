@@ -6,6 +6,8 @@
 #include <osg/Matrixd>
 #include <osg/Vec3d>
 
+#include "character/Locomotion.h"
+
 namespace character
 {
     // Человек как в Minecraft: голова, туловище, руки и ноги - прямоугольные параллелепипеды
@@ -44,14 +46,15 @@ namespace character
     struct Character
     {
         static constexpr double          height = 1.8;      // м
-        static constexpr double          walk_speed = 1.4;  // м/с, скорость шага человека (5 км/ч)
+        static constexpr double          walk_speed = LocomotionConfig{}.walk_speed;     // м/с, скорость шага человека (5 км/ч)
         static constexpr double          eye_height = height * 28.5 / 32.0;    // м, глаза - на 28,5 пикселя скина
         static constexpr double          pixel = height / 32.0;                // м, сторона «пикселя» скина
 
         // Шаг времени. _direction - желаемое направление движения в плоскости пола (в осях
-        // проекта), длина не важна. Персонаж поворачивается лицом по этому направлению
-        // и проходит walk_speed * _dt метров, не сходя с пола. Нулевой вектор - стоять на месте.
-        void            update(double _dt, const osg::Vec3d& _direction);
+        // проекта), длина не важна; _gait - походка. Скорость - в locomotion: набирается и
+        // сбрасывается плавно, а разворот корпусом (yaw) идёт с ней одновременно и так же
+        // плавно. Нулевой вектор - тормозить до остановки. Персонаж не сходит с пола.
+        void            update(double _dt, const osg::Vec3d& _direction, Gait _gait = Gait::walk);
 
         // Поворачивает голову: _yaw - вправо, _pitch - вверх, рад. Наклон ограничен 89°: у полюса
         // рыскание теряет смысл. Рыскание остаётся в пределах от -180 до 180°.
@@ -79,6 +82,7 @@ namespace character
         // Отрисовки здесь нет: модель задана данными (ModelParts.h), её рисует бэкенд приложения.
 
         osg::Vec3d      position;       // точка на полу под серединой туловища
+        Locomotion      locomotion;     // скорость передвижения (радиус - м/с, угол - азимут тела)
         double          floor_height = 0.0;    // м, высота пола (y); update держит ноги на этом уровне
         double          floor_half_size = 10.0;    // м, половина стороны квадрата пола вокруг начала координат; update не пускает за его край (отступ 0,5 м)
         double          yaw = 0.0;      // рад: 0 - лицом вдоль +X, положительный - поворот вправо

@@ -10,6 +10,8 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
+#include <utility>
 
 namespace
 {
@@ -99,13 +101,14 @@ TEST(Player, FloorHeightIsSetBeforeFirstFrame)
     EXPECT_DOUBLE_EQ(player.character().position[1], -4.0);
 }
 
-// WASD двигает персонажа относительно камеры: W - от неё, D - вправо. Скорость шага не зависит
-// от числа кадров.
+// WASD двигает персонажа относительно камеры: W - от неё, D - вправо. Скорость набирается плавно:
+// за первую секунду пройдено меньше, чем walk_speed, за вторую (уже на скорости) - ровно walk_speed.
 TEST(Player, WalksRelativeToCamera)
 {
     Player player = makePlayer();
+    const LocomotionConfig config;
 
-    // Секунда вперёд: лицом вдоль +X, пройден 1,4 м, ноги на полу.
+    // Секунда вперёд: лицом вдоль +X, ноги на полу.
     for (int i = 0; i < 60; ++i)
     {
         PlayerInput input;
@@ -113,22 +116,88 @@ TEST(Player, WalksRelativeToCamera)
         step(player, input);
     }
 
-    EXPECT_NEAR(player.character().position[0], Character::walk_speed, 1e-9);
+    EXPECT_NEAR(player.character().position[0], Character::walk_speed * (1.0 - Character::walk_speed / (2.0 * config.acceleration)), 1e-9);
     EXPECT_DOUBLE_EQ(player.character().position[1], 0.0);
     EXPECT_DOUBLE_EQ(player.character().position[2], 0.0);
     EXPECT_DOUBLE_EQ(player.character().yaw, 0.0);
+    EXPECT_NEAR(player.character().locomotion.speed(), Character::walk_speed, 1e-12);
 
-    // Голова не следует за корпусом: камера всё ещё смотрит вдоль +X, так что D ведёт вправо, к +Z.
-    idle(player);
+    // Вторая секунда: скорость шага достигнута.
+    const double reached = player.character().position[0];
     for (int i = 0; i < 60; ++i)
     {
         PlayerInput input;
-        input.move_right = true;
+        input.move_forward = true;
         step(player, input);
     }
+    EXPECT_NEAR(player.character().position[0] - reached, Character::walk_speed, 1e-9);
 
-    EXPECT_NEAR(player.character().position[2], Character::walk_speed, 1e-9);
-    EXPECT_NEAR(player.character().position[0], Character::walk_speed, 1e-9);
+    // Остановившись, персонаж стоит лицом туда же. Голова не следует за корпусом: камера всё ещё
+    // смотрит вдоль +X, так что D ведёт вправо, к +Z - и новый курс разворачивает тело по дуге,
+    // не быстрее turn_rate за кадр, а не скачком.
+    idle(player);
+    EXPECT_DOUBLE_EQ(player.character().yaw, 0.0);
+    EXPECT_DOUBLE_EQ(player.character().locomotion.speed(), 0.0);
+
+    const osg::Vec3d start = player.character().position;
+    PlayerInput right;
+    right.move_right = true;
+    step(player, right);
+    EXPECT_NEAR(player.character().yaw, config.turn_rate * kDt, 1e-12);
+    const osg::Vec3d first = player.character().position - start;
+    EXPECT_NEAR(first.length(), 0.5 * config.acceleration * kDt * kDt, 1e-12);
+    EXPECT_GT(first[0] * first[2], 0.0);     // дуга: ещё вперёд, уже вправо
+
+    for (int i = 0; i < 119; ++i)
+        step(player, right);
+    EXPECT_NEAR(player.character().yaw, std::numbers::pi / 2.0, 1e-12);
+
+    // Последняя секунда - уже лицом к +Z на скорости шага, без смещения по X.
+    const osg::Vec3d turned = player.character().position;
+    for (int i = 0; i < 60; ++i)
+        step(player, right);
+    EXPECT_NEAR(player.character().position[2] - turned[2], Character::walk_speed, 1e-9);
+    EXPECT_NEAR(player.character().position[0] - turned[0], 0.0, 1e-9);
+    EXPECT_LT(turned[2] - start[2], Character::walk_speed * 2.0);
+}
+
+// Походка: бег и спринт быстрее шага, каждая - со своей скоростью.
+TEST(Player, GaitSetsSpeed)
+{
+    const LocomotionConfig config;
+    for (const auto& [gait, target] : {std::pair{Gait::run, config.run_speed}
+                                     , std::pair{Gait::sprint, config.sprint_speed}})
+    {
+        SCOPED_TRACE(int(gait));
+        Player player = makePlayer();
+
+        PlayerInput input;
+        input.move_forward = true;
+        input.gait = gait;
+        for (int i = 0; i < 60 * 3; ++i)
+            step(player, input);
+
+        EXPECT_NEAR(player.character().locomotion.speed(), target, 1e-9);
+        EXPECT_GT(player.character().position[0], Character::walk_speed * 3.0);
+    }
+}
+
+// Настройки разгона - из PlayerConfig: другая скорость шага и мгновенный разгон дают другой путь.
+TEST(Player, LocomotionConfigIsApplied)
+{
+    PlayerConfig config;
+    config.locomotion.walk_speed = 2.0;
+    config.locomotion.acceleration = 120.0;   // разгон укладывается ровно в один кадр
+    Player player = makePlayer(config);
+
+    PlayerInput input;
+    input.move_forward = true;
+    for (int i = 0; i < 60; ++i)
+        step(player, input);
+
+    // Секунда ходьбы с разгоном: путь минус доля разгона, ровно walk_speed * (1 - v / 2a).
+    EXPECT_NEAR(player.character().position[0], 2.0 * (1.0 - 2.0 / (2.0 * 120.0)), 1e-9);
+    EXPECT_NEAR(player.character().locomotion.speed(), 2.0, 1e-12);
 }
 
 // Персонаж не сходит с пола: квадрат задан floor_half_size, у края - отступ 0,5 м.
@@ -266,6 +335,7 @@ TEST(Player, FreeCameraFreezesCharacter)
     }
 
     EXPECT_PRED_FORMAT3(test::VecNear, player.character().position, osg::Vec3d(), 1e-12);
+    EXPECT_DOUBLE_EQ(player.character().locomotion.speed(), 0.0);
     EXPECT_DOUBLE_EQ(player.character().head_yaw, 0.0);
     EXPECT_EQ(player.character().rifle, RifleMode::on_back);
 

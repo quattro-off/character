@@ -12,6 +12,7 @@ Player::Player(const PlayerConfig& _config, CameraRig&& _rig)
     // догоняла бы голову, поднявшуюся на пол, и её успевал бы подтянуть пол.
 
     character_.floor_height = _config.floor_height;
+    character_.locomotion = Locomotion(_config.locomotion);
     character_.position = osg::Vec3d(0.0, _config.floor_height, 0.0);
 }
 
@@ -85,10 +86,12 @@ PlayerOutput  Player::update(const PlayerInput& _input)
             character_.toggle_rifle();
 
         // WASD двигает персонажа относительно камеры: W и S - от неё и к ней, A и D - влево и вправо.
+        // Скорость и разворот - плавные, в Character::locomotion.
         character_.update(_input.dt
                         , move_direction(output_.pose
                                           , _input.move_forward, _input.move_back
-                                          , _input.move_left, _input.move_right));
+                                          , _input.move_left, _input.move_right)
+                        , _input.gait);
 
         input.move_forward = 0.0;
         input.move_right = 0.0;
@@ -99,7 +102,9 @@ PlayerOutput  Player::update(const PlayerInput& _input)
     else
     {
         // В свободной камере персонаж полностью неподвижен (ТЗ, 1.1): WASD/QE двигают камеру,
-        // сырое движение мыши уходит решателю.
+        // сырое движение мыши уходит решателю. Набранная скорость сбрасывается: вернувшись из
+        // свободной камеры, персонаж не продолжает ехать.
+        character_.locomotion.stop();
         input.free_yaw_delta = 0.0;
         input.free_pitch_delta = 0.0;
         input.free_distance_delta = 0.0;

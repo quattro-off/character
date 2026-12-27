@@ -246,10 +246,15 @@ TEST(FloorHeight, CharacterStandsOnFloor)
         character.floor_height = floor;
         character.position = osg::Vec3d(0.0, floor, 0.0);
 
-        // Секунда ходьбы вдоль +X: стопы остаются на полу.
+        // Секунда ходьбы вдоль +X (с разгоном): стопы остаются на полу.
         character.update(1.0, osg::Vec3d(1.0, 0.0, 0.0));
         EXPECT_DOUBLE_EQ(character.position[1], floor);
-        EXPECT_NEAR(character.position[0], Character::walk_speed, 1e-12);
+        EXPECT_NEAR(character.position[0], Character::walk_speed * (1.0 - Character::walk_speed / (2.0 * LocomotionConfig{}.acceleration)), 1e-9);
+        EXPECT_DOUBLE_EQ(character.yaw, 0.0);
+
+        // Шаг в обратную сторону на ходу: разворот не быстрее turn_rate, без скачка.
+        character.update(0.02, osg::Vec3d(-1.0, 0.0, 0.0));
+        EXPECT_NEAR(character.yaw, LocomotionConfig{}.turn_rate * 0.02, 1e-12);
 
         // Глаза - над точкой стояния на eye_height.
         const osg::Vec3d eyes = character.head().getTrans();

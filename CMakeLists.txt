@@ -32,6 +32,7 @@ add_library(character_core STATIC
     camera/ScalarTransition.cpp
     camera/CameraRig.cpp
     camera/Collision.cpp
+    src/Locomotion.cpp
     src/Character.cpp
     src/WeaponModel.cpp
     src/ModelParts.cpp
@@ -87,6 +88,7 @@ if(CHARACTER_BUILD_TESTS)
         tests/testRifle.cpp
         tests/testWeaponModel.cpp
         tests/testPlayer.cpp
+        tests/testLocomotion.cpp
     )
 
     target_link_libraries(character_tests PRIVATE character_core GTest::gtest)
