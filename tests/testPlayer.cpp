@@ -133,8 +133,8 @@ TEST(Player, WalksRelativeToCamera)
     EXPECT_NEAR(player.character().position[0] - reached, Character::walk_speed, 1e-9);
 
     // Остановившись, персонаж стоит лицом туда же. Голова не следует за корпусом: камера всё ещё
-    // смотрит вдоль +X, так что D ведёт вправо, к +Z - и новый курс разворачивает тело по дуге,
-    // не быстрее turn_rate за кадр, а не скачком.
+    // смотрит вдоль +X, так что D ведёт вправо, к +Z. Скорости нет (ниже snap_speed), поэтому
+    // азимут встаёт на новый курс сразу и первое же перемещение идёт вдоль +Z.
     idle(player);
     EXPECT_DOUBLE_EQ(player.character().yaw, 0.0);
     EXPECT_DOUBLE_EQ(player.character().locomotion.speed(), 0.0);
@@ -143,10 +143,11 @@ TEST(Player, WalksRelativeToCamera)
     PlayerInput right;
     right.move_right = true;
     step(player, right);
-    EXPECT_NEAR(player.character().yaw, config.turn_rate * kDt, 1e-12);
+    EXPECT_DOUBLE_EQ(player.character().yaw, std::numbers::pi / 2);
     const osg::Vec3d first = player.character().position - start;
     EXPECT_NEAR(first.length(), 0.5 * config.acceleration * kDt * kDt, 1e-12);
-    EXPECT_GT(first[0] * first[2], 0.0);     // дуга: ещё вперёд, уже вправо
+    EXPECT_GT(first[2], 0.0);
+    EXPECT_NEAR(first[0], 0.0, 1e-9);
 
     for (int i = 0; i < 119; ++i)
         step(player, right);

@@ -252,9 +252,12 @@ TEST(FloorHeight, CharacterStandsOnFloor)
         EXPECT_NEAR(character.position[0], Character::walk_speed * (1.0 - Character::walk_speed / (2.0 * LocomotionConfig{}.acceleration)), 1e-9);
         EXPECT_DOUBLE_EQ(character.yaw, 0.0);
 
-        // Шаг в обратную сторону на ходу: разворот не быстрее turn_rate, без скачка.
+        // Шаг в обратную сторону на ходу: разворот 180° шире wide_turn_angle - сперва
+        // остановка, корпус ещё смотрит вперёд.
         character.update(0.02, osg::Vec3d(-1.0, 0.0, 0.0));
-        EXPECT_NEAR(character.yaw, LocomotionConfig{}.turn_rate * 0.02, 1e-12);
+        EXPECT_DOUBLE_EQ(character.yaw, 0.0);
+        EXPECT_NEAR(character.locomotion.speed()
+                  , Character::walk_speed - LocomotionConfig{}.deceleration * 0.02, 1e-9);
 
         // Глаза - над точкой стояния на eye_height.
         const osg::Vec3d eyes = character.head().getTrans();

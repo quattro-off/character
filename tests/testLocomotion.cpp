@@ -97,12 +97,9 @@ TEST(Locomotion, DeceleratesToRest)
     const double stopped_at = locomotion.azimuth();
     EXPECT_NEAR(stopped_at, kConfig.turn_rate * kDt, 1e-12);
 
-    // Стоя: разворот к новому направлению тоже плавный, не быстрее turn_rate, без скачка -
-    // от того азимута, который тело сохранило.
+    // Стоя (скорость ниже snap_speed): азимут к новому направлению меняется сразу.
     locomotion.step(kDt, back(), Gait::walk);
-    EXPECT_NEAR(locomotion.azimuth(), stopped_at + kConfig.turn_rate * kDt, 1e-12);
-    travel(locomotion, 29, back(), Gait::walk);                 // остальные 29 кадров дуги до 180°
-    EXPECT_NEAR(locomotion.azimuth(), std::numbers::pi, 1e-12);
+    EXPECT_DOUBLE_EQ(locomotion.azimuth(), std::numbers::pi);
     EXPECT_LT(locomotion.step(kDt, back(), Gait::walk)[0], 0.0);
 }
 
@@ -140,23 +137,43 @@ TEST(Locomotion, TurnsTowardsDirection)
     EXPECT_LT(locomotion.velocity()[2], 0.0);
 }
 
-// Разворот на 180° идёт по кратчайшей дуге и через границу ±180° не наматывает оборот.
+// Поворот в пределах wide_turn_angle идёт дугой без смены скорости; шире - сперва остановка,
+// разворот на месте и разгон. Через границу ±180° оборот не наматывается.
 TEST(Locomotion, ReversalTakesShortestArc)
 {
     Locomotion locomotion(kConfig);
     travel(locomotion, 60, along_x(), Gait::walk);
 
-    travel(locomotion, 40, back(), Gait::walk);
-    EXPECT_NEAR(std::abs(locomotion.azimuth()), std::numbers::pi, 1e-12);
-    EXPECT_LE(std::abs(locomotion.azimuth()), std::numbers::pi);
+    // 90° - дуга, скорость не меняется.
+    travel(locomotion, 30, along_z(), Gait::walk);
+    EXPECT_NEAR(locomotion.azimuth(), std::numbers::pi / 2, 1e-12);
+    EXPECT_NEAR(locomotion.speed(), kWalk, 1e-12);
 
-    // Из азимута 170° к направлению -170°: короткий путь через 180°, 20°.
+    // От 90° к -90° это 180°, шире предела: сперва торможение, азимут ещё прежний.
+    const osg::Vec3d down = osg::Vec3d(0.0, 0.0, -1.0);
+    travel(locomotion, 3, down, Gait::walk);
+    EXPECT_DOUBLE_EQ(locomotion.azimuth(), std::numbers::pi / 2);
+
+    // Скорость доходит до нуля и тело разворачивается на месте - затем разгон.
+    travel(locomotion, 7, down, Gait::walk);
+    EXPECT_DOUBLE_EQ(locomotion.speed(), 0.0);
+    EXPECT_DOUBLE_EQ(locomotion.azimuth(), std::numbers::pi / 2);
+    travel(locomotion, 1, down, Gait::walk);
+    EXPECT_GT(locomotion.speed(), 0.0);
+    EXPECT_NEAR(locomotion.azimuth(), -std::numbers::pi / 2, 1e-12);
+
+    travel(locomotion, 30, down, Gait::walk);
+    EXPECT_LT(locomotion.velocity()[2], 0.0);
+    EXPECT_NEAR(locomotion.speed(), kWalk, 1e-12);
+
+    // Из 170° к -170° кратчайшая дуга проходит через 180° (дуга 20°, в пределах предела).
     Locomotion edge(kConfig);
-    travel(edge, 60, osg::Vec3d(std::cos(17.0 * std::numbers::pi / 18.0), 0.0
-                              , std::sin(17.0 * std::numbers::pi / 18.0)), Gait::walk);
-    travel(edge, 60, osg::Vec3d(std::cos(-17.0 * std::numbers::pi / 18.0), 0.0
-                              , std::sin(-17.0 * std::numbers::pi / 18.0)), Gait::walk);
-    EXPECT_NEAR(std::abs(edge.azimuth()), 17.0 * std::numbers::pi / 18.0, 1e-12);
+    travel(edge, 60, osg::Vec3d(std::cos(170.0 * std::numbers::pi / 180.0), 0.0
+                              , std::sin(170.0 * std::numbers::pi / 180.0)), Gait::walk);
+    travel(edge, 90, osg::Vec3d(std::cos(-170.0 * std::numbers::pi / 180.0), 0.0
+                              , std::sin(-170.0 * std::numbers::pi / 180.0)), Gait::walk);
+    EXPECT_NEAR(edge.azimuth(), -170.0 * std::numbers::pi / 180.0, 1e-12);
+    EXPECT_NEAR(edge.speed(), kWalk, 1e-12);
 }
 
 // Поперечное ускорение ограничено: на спринте (6 м/с) поворот замедляется до turn_acceleration / speed,

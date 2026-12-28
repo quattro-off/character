@@ -55,23 +55,41 @@ namespace character
 
         for (int i = 0; i < parts; ++i)
         {
+            // Угол: широкий поворот (шире wide_turn_angle) сперва гасит скорость до нуля,
+            // на нуле разворачивает тело на месте и только потом разгоняет. Ниже snap_speed
+            // (и без широкого поворота) азимут меняется сразу.
+            const double delta = std::remainder(course - azimuth_, two_pi);
+            if (!moving)
+                wide_ = false;
+            else if (wide_)
+            {
+                if (speed_ == 0.0)
+                {
+                    azimuth_ = course;         // на нуле тело разворачивается на месте
+                    wide_ = false;
+                }
+            }
+            else if (speed_ >= config_.snap_speed && std::abs(delta) > config_.wide_turn_angle)
+                wide_ = true;
+            const bool snap = moving && !wide_ && speed_ < config_.snap_speed;
+            if (snap)
+                azimuth_ = course;
+
             const double previous_speed = speed_;
             const double previous_azimuth = azimuth_;
 
-            // Радиус: к скорости походки, если идти, иначе к нулю.
-            const double target = moving ? gait_speed(_gait, config_) : 0.0;
+            // Радиус: к скорости походки, если идти, иначе к нулю; широкий поворот - к нулю.
+            const double target = !moving || wide_ ? 0.0 : gait_speed(_gait, config_);
             const double rate = target > speed_ ? config_.acceleration : config_.deceleration;
             if (target > speed_)
                 speed_ = std::min(target, speed_ + rate * dt);
             else
                 speed_ = std::max(target, speed_ - rate * dt);
 
-            // Угол: по кратчайшей дуге. Поперечное ускорение speed * omega ограничено: на бегу
-            // разворот не такой крутой, как шагом. На месте (скорость около нуля) повороту
-            // мешает только turn_rate: разворачиваться на месте человек может быстро.
-            if (moving)
+            // В пределах wide_turn_angle поворот по кратчайшей дуге. Поперечное ускорение
+            // speed * omega ограничено: на бегу разворот не такой крутой, как шагом.
+            if (moving && !snap && !wide_)
             {
-                const double delta = std::remainder(course - azimuth_, two_pi);
                 const double omega = std::min(config_.turn_rate, config_.turn_acceleration / std::max(speed_, 1e-9));
                 azimuth_ += std::clamp(delta, -omega * dt, omega * dt);
             }
@@ -88,6 +106,7 @@ namespace character
     void  Locomotion::stop()
     {
         speed_ = 0.0;
+        wide_ = false;
     }
 
     double  Locomotion::speed() const
