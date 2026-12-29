@@ -65,7 +65,40 @@ TEST(Locomotion, AcceleratesToGaitSpeed)
     }
 }
 
-// Путь при разгоне: площадь под линейно растущей скоростью плюс равномерное движение.
+// plan: из желаемых направления и походки - достижимые скорость и азимут за подшаг.
+TEST(Locomotion, PlanReturnsReachableState)
+{
+    Locomotion locomotion(kConfig);
+
+    LocomotionState from;
+    from.speed = kSprint;
+
+    // Ровно по курсу на спринте: состояние не меняется.
+    const LocomotionState straight = locomotion.plan(from, kDt, along_x(), kSprint);
+    EXPECT_DOUBLE_EQ(straight.speed, kSprint);
+    EXPECT_DOUBLE_EQ(straight.azimuth, 0.0);
+
+    // Широкий поворот: скорость гасится, азимут ещё прежний.
+    const LocomotionState wide_turn = locomotion.plan(from, kDt, back(), kSprint);
+    EXPECT_NEAR(wide_turn.speed, kSprint - kConfig.deceleration * kDt, 1e-12);
+    EXPECT_DOUBLE_EQ(wide_turn.azimuth, 0.0);
+
+    // Поворот в пределах предела на скорости: дуга, скорость не меняется.
+    const LocomotionState turn = locomotion.plan(from, kDt, along_z(), kSprint);
+    EXPECT_DOUBLE_EQ(turn.speed, kSprint);
+    EXPECT_NEAR(turn.azimuth, kConfig.turn_acceleration / kSprint * kDt, 1e-12);
+
+    // Стоя: азимут встаёт на направление сразу, скорость начинает расти.
+    const LocomotionState rest;
+    const LocomotionState snap = locomotion.plan(rest, kDt, back(), kWalk);
+    EXPECT_NEAR(snap.azimuth, std::numbers::pi, 1e-12);
+    EXPECT_NEAR(snap.speed, kConfig.acceleration * kDt, 1e-12);
+
+    // plan ничего не меняет в классе: step по-прежнему ведёт состояние сам.
+    EXPECT_DOUBLE_EQ(locomotion.speed(), 0.0);
+    EXPECT_DOUBLE_EQ(locomotion.azimuth(), 0.0);
+}
+
 TEST(Locomotion, RampDistance)
 {
     Locomotion locomotion(kConfig);
