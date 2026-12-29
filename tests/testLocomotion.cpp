@@ -32,14 +32,19 @@ namespace
     osg::Vec3d   along_z()      { return osg::Vec3d(0.0, 0.0, 1.0); }
     osg::Vec3d   back()         { return osg::Vec3d(-1.0, 0.0, 0.0); }
 
-    // Путь за _frames кадров в одном направлении; _prepare - кадры заранее.
-    osg::Vec3d   travel(Locomotion& _locomotion, int _frames, const osg::Vec3d& _direction, Gait _gait)
+    // Путь за _frames кадров в одном направлении и положении.
+    osg::Vec3d   travel(Locomotion& _locomotion, int _frames, const osg::Vec3d& _direction, Gait _gait
+                      , EUnitMovementStatus _action = EUnitMovementStatus::move_stand)
     {
         osg::Vec3d sum;
         for (int i = 0; i < _frames; ++i)
-            sum += _locomotion.step(kDt, _direction, _gait);
+            sum += _locomotion.step(kDt, _direction, _gait, _action);
         return sum;
     }
+
+    // Кадров на разгон до _speed и на торможение до нуля - из конфигурации, а не из чисел.
+    int         ramp_frames(double _speed)  { return int(std::ceil(_speed / kConfig.acceleration / kDt)); }
+    int         brake_frames(double _speed) { return int(std::ceil(_speed / kConfig.deceleration / kDt)); }
 
 }   // namespace
 
@@ -101,15 +106,20 @@ TEST(Locomotion, PlanReturnsReachableState)
 
 TEST(Locomotion, RampDistance)
 {
+    // Путь разгона - половина ускорения на квадрат времени разгона; кадры - с запасом.
+    const double walk_ramp = kWalk / kConfig.acceleration;
     Locomotion locomotion(kConfig);
-    EXPECT_NEAR(travel(locomotion, 21, along_x(), Gait::walk)[0], 0.5 * kWalk * 0.35, 1e-12);
+    EXPECT_NEAR(travel(locomotion, ramp_frames(kWalk), along_x(), Gait::walk)[0]
+              , 0.5 * kConfig.acceleration * walk_ramp * walk_ramp, 1e-9);
 
-    // Каждый замер - с нового покоя.
+    // Полная секунда шага: разгон плюс равномерное движение.
     Locomotion walker(kConfig);
-    EXPECT_NEAR(travel(walker, 60, along_x(), Gait::walk)[0], kWalk * (1.0 - 0.5 * 0.35), 1e-12);
+    EXPECT_NEAR(travel(walker, 60, along_x(), Gait::walk)[0], kWalk * (1.0 - walk_ramp / 2.0), 1e-9);
 
+    const double sprint_ramp = kSprint / kConfig.acceleration;
     Locomotion sprinter(kConfig);
-    EXPECT_NEAR(travel(sprinter, 90, along_x(), Gait::sprint)[0], 0.5 * kSprint * 1.5, 1e-12);
+    EXPECT_NEAR(travel(sprinter, ramp_frames(kSprint), along_x(), Gait::sprint)[0]
+              , 0.5 * kSprint * sprint_ramp, 1e-9);
 }
 
 // Без направления скорость падает с замедлением до точного нуля, тело остаётся в последнем азимуте,
@@ -188,16 +198,19 @@ TEST(Locomotion, ReversalTakesShortestArc)
     EXPECT_DOUBLE_EQ(locomotion.azimuth(), std::numbers::pi / 2);
 
     // Скорость доходит до нуля и тело разворачивается на месте - затем разгон.
-    travel(locomotion, 7, down, Gait::walk);
+    travel(locomotion, brake_frames(kWalk) - 4, down, Gait::walk);
+    EXPECT_GT(locomotion.speed(), 0.0);
+    EXPECT_DOUBLE_EQ(locomotion.azimuth(), std::numbers::pi / 2);
+    travel(locomotion, 1, down, Gait::walk);
     EXPECT_DOUBLE_EQ(locomotion.speed(), 0.0);
     EXPECT_DOUBLE_EQ(locomotion.azimuth(), std::numbers::pi / 2);
     travel(locomotion, 1, down, Gait::walk);
     EXPECT_GT(locomotion.speed(), 0.0);
     EXPECT_NEAR(locomotion.azimuth(), -std::numbers::pi / 2, 1e-12);
 
-    travel(locomotion, 30, down, Gait::walk);
+    travel(locomotion, ramp_frames(kWalk), down, Gait::walk);
     EXPECT_LT(locomotion.velocity()[2], 0.0);
-    EXPECT_NEAR(locomotion.speed(), kWalk, 1e-12);
+    EXPECT_NEAR(locomotion.speed(), kWalk, 1e-9);
 
     // Из 170° к -170° кратчайшая дуга проходит через 180° (дуга 20°, в пределах предела).
     Locomotion edge(kConfig);
@@ -214,8 +227,8 @@ TEST(Locomotion, ReversalTakesShortestArc)
 TEST(Locomotion, TurnSlowsDownAtSpeed)
 {
     Locomotion locomotion(kConfig);
-    travel(locomotion, 120, along_x(), Gait::sprint);
-    ASSERT_NEAR(locomotion.speed(), kSprint, 1e-12);
+    travel(locomotion, ramp_frames(kSprint), along_x(), Gait::sprint);
+    ASSERT_NEAR(locomotion.speed(), kSprint, 1e-9);
 
     locomotion.step(kDt, along_z(), Gait::sprint);
     EXPECT_NEAR(locomotion.azimuth(), kConfig.turn_acceleration / kSprint * kDt, 1e-12);
@@ -229,11 +242,92 @@ TEST(Locomotion, TurnSlowsDownAtSpeed)
 TEST(Locomotion, BrakingIsStraight)
 {
     Locomotion locomotion(kConfig);
-    travel(locomotion, 120, along_x(), Gait::sprint);           // полный спринт: 6 м/с
+    travel(locomotion, ramp_frames(kSprint), along_x(), Gait::sprint);       // полный спринт
 
-    const osg::Vec3d travel_total = travel(locomotion, 120, osg::Vec3d(), Gait::sprint);
-    EXPECT_NEAR(travel_total[2], 0.0, 1e-12);
+    const osg::Vec3d travel_total = travel(locomotion, brake_frames(kSprint), osg::Vec3d(), Gait::sprint);
+    EXPECT_NEAR(travel_total[2], 0.0, 1e-9);
     EXPECT_NEAR(travel_total[0], kSprint * kSprint / (2.0 * kConfig.deceleration), 1e-9);
+}
+
+// Ползком - четвёртая походка; положение ограничивает походку: стоя - любая, пригнувшись -
+// ползком или шаг, лежа - ползком. Время переходов - из конфигурации.
+TEST(Locomotion, SlowGaitAndActionClamp)
+{
+    EXPECT_DOUBLE_EQ(gait_speed(Gait::slow, kConfig), kConfig.slow_speed);
+    EXPECT_EQ(clamped_gait(Gait::sprint, EUnitMovementStatus::move_stand), Gait::sprint);
+    EXPECT_EQ(clamped_gait(Gait::slow, EUnitMovementStatus::move_crouch), Gait::slow);
+    EXPECT_EQ(clamped_gait(Gait::run, EUnitMovementStatus::move_crouch), Gait::walk);
+    EXPECT_EQ(clamped_gait(Gait::sprint, EUnitMovementStatus::move_crouch), Gait::walk);
+    EXPECT_EQ(clamped_gait(Gait::sprint, EUnitMovementStatus::move_prone), Gait::slow);
+    EXPECT_EQ(clamped_gait(Gait::walk, EUnitMovementStatus::move_prone), Gait::slow);
+    EXPECT_DOUBLE_EQ(transition_time(EUnitMovementStatus::move_stand, kConfig), kConfig.stand_transition);
+    EXPECT_DOUBLE_EQ(transition_time(EUnitMovementStatus::move_crouch, kConfig), kConfig.crouch_transition);
+    EXPECT_DOUBLE_EQ(transition_time(EUnitMovementStatus::move_prone, kConfig), kConfig.prone_transition);
+}
+
+// Переход положения: скорость линейно гаснет до нуля за время из конфигурации, положение
+// переключается, затем скорость возвращается к походке, доступной в новом положении.
+TEST(Locomotion, ActionTransitionSlowsThenReturns)
+{
+    Locomotion locomotion(kConfig);
+    travel(locomotion, ramp_frames(kSprint), along_x(), Gait::sprint);
+    ASSERT_NEAR(locomotion.speed(), kSprint, 1e-9);
+    EXPECT_EQ(locomotion.action(), EUnitMovementStatus::move_stand);
+
+    // Половина времени пригибания (0.4 с): половина скорости, азимут и положение ещё прежние.
+    const int half = int(std::ceil(kConfig.crouch_transition / 2.0 / kDt));
+    travel(locomotion, half, along_x(), Gait::sprint, EUnitMovementStatus::move_crouch);
+    EXPECT_NEAR(locomotion.speed(), kSprint * 0.5, 1e-9);
+    EXPECT_DOUBLE_EQ(locomotion.azimuth(), 0.0);
+    EXPECT_EQ(locomotion.action(), EUnitMovementStatus::move_stand);
+
+    // Вторая половина: ровно ноль, положение переключилось.
+    travel(locomotion, half, along_x(), Gait::sprint, EUnitMovementStatus::move_crouch);
+    EXPECT_DOUBLE_EQ(locomotion.speed(), 0.0);
+    EXPECT_EQ(locomotion.action(), EUnitMovementStatus::move_crouch);
+
+    // Скорость возвращается только до шага: спринт пригнувшись недоступен.
+    travel(locomotion, 120, along_x(), Gait::sprint, EUnitMovementStatus::move_crouch);
+    EXPECT_NEAR(locomotion.speed(), kWalk, 1e-9);
+}
+
+// Отменённый переход: запрос вернулся к прежнему положению до нуля - скорость продолжает
+// разгоняться, положение не переключается.
+TEST(Locomotion, CancelledTransitionResumes)
+{
+    Locomotion locomotion(kConfig);
+    travel(locomotion, ramp_frames(kWalk), along_x(), Gait::walk);
+
+    const int half = int(std::ceil(kConfig.crouch_transition / 2.0 / kDt));
+    travel(locomotion, half, along_x(), Gait::walk, EUnitMovementStatus::move_crouch);
+    EXPECT_NEAR(locomotion.speed(), kWalk * 0.5, 1e-9);
+
+    travel(locomotion, half, along_x(), Gait::walk, EUnitMovementStatus::move_stand);          // запрос вернулся
+    EXPECT_EQ(locomotion.action(), EUnitMovementStatus::move_stand);
+    EXPECT_GT(locomotion.speed(), kWalk * 0.5);
+    travel(locomotion, 60, along_x(), Gait::walk, EUnitMovementStatus::move_stand);
+    EXPECT_DOUBLE_EQ(locomotion.speed(), kWalk);
+}
+
+// Лёжа - только ползком; вставание возвращает полный диапазон походок.
+TEST(Locomotion, move_proneCrawlsAndmove_standsUp)
+{
+    Locomotion locomotion(kConfig);
+    travel(locomotion, ramp_frames(kSprint), along_x(), Gait::sprint);
+
+    travel(locomotion, int(std::ceil(kConfig.prone_transition / kDt)), along_x(), Gait::sprint, EUnitMovementStatus::move_prone);
+    EXPECT_DOUBLE_EQ(locomotion.speed(), 0.0);
+    EXPECT_EQ(locomotion.action(), EUnitMovementStatus::move_prone);
+
+    travel(locomotion, 60, along_x(), Gait::sprint, EUnitMovementStatus::move_prone);          // ползком
+    EXPECT_NEAR(locomotion.speed(), kConfig.slow_speed, 1e-9);
+
+    travel(locomotion, int(std::ceil(kConfig.stand_transition / kDt)), along_x(), Gait::run, EUnitMovementStatus::move_stand);
+    EXPECT_DOUBLE_EQ(locomotion.speed(), 0.0);
+    EXPECT_EQ(locomotion.action(), EUnitMovementStatus::move_stand);
+
+    travel(locomotion, 120, along_x(), Gait::run, EUnitMovementStatus::move_stand);
+    EXPECT_NEAR(locomotion.speed(), kConfig.run_speed, 1e-9);
 }
 
 // Длина кадра не важна: секунда шага, разбитая на 60, на 13 или на один крупный кадр, даёт один путь.

@@ -91,7 +91,7 @@ PlayerOutput  Player::update(const PlayerInput& _input)
                         , move_direction(output_.pose
                                           , _input.move_forward, _input.move_back
                                           , _input.move_left, _input.move_right)
-                        , _input.gait);
+                        , _input.gait, _input.action);
 
         input.move_forward = 0.0;
         input.move_right = 0.0;

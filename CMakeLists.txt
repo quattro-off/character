@@ -86,6 +86,7 @@ if(CHARACTER_BUILD_TESTS)
         tests/testFloorHeight.cpp
         tests/testSourceEncoding.cpp
         tests/testRifle.cpp
+        tests/testModelPoses.cpp
         tests/testWeaponModel.cpp
         tests/testPlayer.cpp
         tests/testLocomotion.cpp

@@ -50,7 +50,8 @@ namespace character
         bool                                move_left = false;
         bool                                move_right = false;
         double                              move_up = 0.0;       // свободная камера: E(+1)/Q(-1)
-        Gait                                gait = Gait::walk;    // походка: шаг, бег или спринт
+        Gait                                gait = Gait::walk;    // походка: ползком, шаг, бег или спринт
+        EUnitMovementStatus                 action = EUnitMovementStatus::move_stand; // положение: стоя, пригнувшись или лежа
 
         // Мышь. look_* - движение в пикселях (x вправо, y вниз) за кадр, пока зажата кнопка поворота;
         // в первом и третьем виде оно поворачивает голову, на орбите - саму орбиту. mouse_* - сырое

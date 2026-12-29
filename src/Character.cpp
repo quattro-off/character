@@ -1,4 +1,5 @@
 #include "character/Character.h"
+#include "character/ModelParts.h"
 
 #include <algorithm>
 #include <array>
@@ -56,14 +57,14 @@ double      floor_limit(double _half_size)
     }
 
 
-    void Character::update(double _dt, const osg::Vec3d& _direction, Gait _gait)
+    void Character::update(double _dt, const osg::Vec3d& _direction, Gait _gait, EUnitMovementStatus _action)
     {
         // Ноги всегда на уровне пола: персонаж стоит на полу при любой его высоте.
         position[1] = floor_height;
 
         // Скорость набирается, сбрасывается и разворачивается постепенно; тело смотрит по азимуту
         // движения, в том числе после остановки.
-        position += locomotion.step(_dt, _direction, _gait);
+        position += locomotion.step(_dt, _direction, _gait, _action);
         yaw = locomotion.azimuth();
 
         // Не сходить с пола по горизонтали (высота уже прижата к floor_height выше).
@@ -83,9 +84,14 @@ double      floor_limit(double _half_size)
 
     osg::Matrixd Character::head() const
     {
-        // Точка глаз - на оси тела над точкой стояния: поворот корпуса её не смещает.
-        // Взгляд не следует за корпусом: камера вращается вокруг персонажа, а не поворачивается с ним.
-        return osg::matrixFromEuler(position[0], position[1] + eye_height, position[2]
+        // Точка глаз - на оси тела над точкой стояния: поворот корпуса её не смещает. Высота
+        // глаз следует за позой: стойка на колене опускает голову на shin_height, лёжа глаза
+        // на вертикальной голове. Взгляд не следует за корпусом: камера вращается вокруг
+        // персонажа, а не поворачивается с ним.
+        const double eye_px = locomotion.action() == EUnitMovementStatus::move_crouch ? 28.5 - shin_height
+                            : locomotion.action() == EUnitMovementStatus::move_prone  ? 4.5
+                            : 28.5;
+        return osg::matrixFromEuler(position[0], position[1] + eye_px * pixel, position[2]
                                      , head_yaw * deg_in_rad, head_pitch * deg_in_rad, 0.0);
     }
 
@@ -100,21 +106,50 @@ double      floor_limit(double _half_size)
 
     osg::Matrixd Character::right_arm_frame() const
     {
+        const EUnitMovementStatus pose = locomotion.action();
+        if (pose == EUnitMovementStatus::move_prone)
+        {
+            // Лежа лицом вниз с ружьём у плеча: рука поднята вертикально вверх от плеча и достаёт
+            // до приклада; без ружья рука лежит вдоль тела к стопам.
+            if (rifle == RifleMode::at_shoulder)
+                return make_frame({0.0, 0.0, 1.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}
+                                , osg::Vec3d(-2.0, 2.0, 6.0) * pixel);
+            return make_frame({0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}
+                            , osg::Vec3d(-2.0, 2.0, 6.0) * pixel);
+        }
+
+        // Стойка на колене опускает верх на shin_height: плечо и приклад следом.
+        const double drop = pose == EUnitMovementStatus::move_crouch ? shin_height : 0.0;
+        const osg::Vec3d shoulder = right_shoulder - osg::Vec3d(0.0, drop, 0.0);
         if (rifle == RifleMode::at_shoulder)
         {
             // Рука поднята горизонтально: её ось «вниз, к кисти» (-Y) повёрнута вперёд, к +X.
-            return make_frame({0.0, 1.0, 0.0}, {-1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, right_shoulder * pixel);
+            return make_frame({0.0, 1.0, 0.0}, {-1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, shoulder * pixel);
         }
 
-        return make_frame({1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, right_shoulder * pixel);
+        return make_frame({1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, shoulder * pixel);
     }
 
     osg::Matrixd Character::rifle_frame() const
     {
+        const EUnitMovementStatus pose = locomotion.action();
+        if (pose == EUnitMovementStatus::move_prone)
+        {
+            // Лежа лицом вниз: за спиной ружьё лежит сверху вдоль тела, ствол к стопам; у плеча -
+            // в руках вертикальной головы, ствол вперёд.
+            return rifle == RifleMode::on_back
+                 ? make_frame({-1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, -1.0}
+                             , osg::Vec3d(-2.0, 4.5, 6.0) * pixel)
+                 : make_frame({1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}
+                             , osg::Vec3d(0.0, 4.5, 6.0) * pixel);
+        }
+
+        const double drop = pose == EUnitMovementStatus::move_crouch ? shin_height : 0.0;
         if (rifle == RifleMode::at_shoulder)
         {
             // У плеча ружьё не повёрнуто относительно персонажа: ствол вперёд, прицел вверх.
-            return make_frame({1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}, shoulder_butt * pixel);
+            return make_frame({1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}
+                            , (shoulder_butt - osg::Vec3d(0.0, drop, 0.0)) * pixel);
         }
 
         // За спиной: к дулу - вверх и влево, правая сторона ружья - к спине (+X персонажа), верх -
@@ -123,7 +158,8 @@ double      floor_limit(double _half_size)
         const osg::Vec3d to_muzzle(0.0, std::cos(tilt), -std::sin(tilt));
         const osg::Vec3d to_back(1.0, 0.0, 0.0);
 
-        return make_frame(to_muzzle, to_back ^ to_muzzle, to_back, (back_middle - to_muzzle * rifle_half_length) * pixel);
+        return make_frame(to_muzzle, to_back ^ to_muzzle, to_back
+                        , (back_middle - osg::Vec3d(0.0, drop, 0.0) - to_muzzle * rifle_half_length) * pixel);
     }
 
     void Character::toggle_rifle()
